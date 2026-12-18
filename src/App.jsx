@@ -3,24 +3,6 @@ import "./App.css";
 
 function calculateWarrantyEnd(purchaseDate, warrantyMonths) {
   const [year, month, day] = purchaseDate.split("-").map(Number);
-
-  const monthIndex = month - 1 + warrantyMonths;
-  const endYear = year + Math.floor(monthIndex / 12);
-  const endMonthIndex = monthIndex % 12;
-
-  // Keep dates like January 31 from rolling into March.
-  const lastDayOfEndMonth = new Date(
-    endYear,
-    endMonthIndex + 1,
-    0
-  ).getDate();
-
-  const endDay = Math.min(day, lastDayOfEndMonth);
-
-  return `${endYear}-${String(endMonthIndex + 1).padStart(2, "0")}-${String(endDay).padStart(2, "0")}`;
-}
-function calculateWarrantyEnd(purchaseDate, warrantyMonths) {
-  const [year, month, day] = purchaseDate.split("-").map(Number);
   const targetMonth = month - 1 + Number(warrantyMonths);
   const targetYear = year + Math.floor(targetMonth / 12);
   const monthIndex = targetMonth % 12;
@@ -121,7 +103,6 @@ function App() {
             required
           />
         </label>
-    
 
         <label>
            Price
