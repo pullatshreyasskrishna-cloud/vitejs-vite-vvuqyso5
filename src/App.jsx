@@ -36,6 +36,7 @@ function getWarrantyStatus(warrantyEnd) {
 
 function App() {
   const [searchText, setSearchText] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
   const [purchases, setPurchases] = useState([]);
   const [editingPurchase, setEditingPurchase] = useState(null);
   useEffect(() => {
@@ -143,6 +144,17 @@ if (receipt instanceof File && receipt.size > 0) {
         p.product.toLowerCase().includes(query) ||
         p.store.toLowerCase().includes(query)
     )
+    .filter((purchase) => {
+      const status = getWarrantyStatus(purchase.warrantyEnd);
+    
+      if (statusFilter === "All") return true;
+      if (statusFilter === "Active") return status === "Active";
+      if (statusFilter === "Expires soon") {
+        return status === "Expires today" || status.startsWith("Expires in");
+      }
+    
+      return status === "Expired";
+    })
     .sort((a, b) => a.warrantyEnd.localeCompare(b.warrantyEnd));
     function exportPurchases() {
       const headers = [
@@ -255,6 +267,18 @@ if (receipt instanceof File && receipt.size > 0) {
           placeholder="Product or store"
         />
       </label>
+      <label>
+  Filter warranties
+  <select
+    value={statusFilter}
+    onChange={(event) => setStatusFilter(event.target.value)}
+  >
+    <option value="All">All</option>
+    <option value="Active">Active</option>
+    <option value="Expires soon">Expires soon</option>
+    <option value="Expired">Expired</option>
+  </select>
+</label>
       <button type="button" onClick={exportPurchases}>
   Export purchases as CSV
 </button>
