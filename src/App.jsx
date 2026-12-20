@@ -73,6 +73,8 @@ function App() {
         formData.get("date"),
         formData.get("warrantyMonths")
       ),
+      receiptFile: editingPurchase?.receiptFile ?? null,
+      
     };
   
     const isEditing = editingPurchase !== null;
@@ -82,6 +84,24 @@ function App() {
     const method = isEditing ? "PUT" : "POST";
   
     try {
+      const receipt = formData.get("receipt");
+
+if (receipt instanceof File && receipt.size > 0) {
+  const receiptData = new FormData();
+  receiptData.append("receipt", receipt);
+
+  const uploadResponse = await fetch("/api/receipts", {
+    method: "POST",
+    body: receiptData,
+  });
+
+  if (!uploadResponse.ok) {
+    throw new Error("Receipt upload failed. Please try again.");
+  }
+
+  const uploadedReceipt = await uploadResponse.json();
+  newPurchase.receiptFile = uploadedReceipt.fileName;
+}
       const response = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
@@ -179,6 +199,14 @@ function App() {
         <button type="submit">
   {editingPurchase ? "Save changes" : "Add purchase"}
 </button>
+<label>
+  Receipt photo (optional)
+  <input
+    type="file"
+    name="receipt"
+    accept="image/jpeg,image/png,image/webp"
+  />
+</label>
       </form>
 
       <label>
@@ -210,6 +238,15 @@ function App() {
               <button type="button" onClick={() => setEditingPurchase(purchase)}>
   Edit
 </button>
+{purchase.receiptFile && (
+  <a
+    href={`/api/receipts/${purchase.receiptFile}`}
+    target="_blank"
+    rel="noreferrer"
+  >
+    View receipt
+  </a>
+)}
               <button
   type="button"
   onClick={async () => {
