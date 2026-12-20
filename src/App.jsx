@@ -144,6 +144,43 @@ if (receipt instanceof File && receipt.size > 0) {
         p.store.toLowerCase().includes(query)
     )
     .sort((a, b) => a.warrantyEnd.localeCompare(b.warrantyEnd));
+    function exportPurchases() {
+      const headers = [
+        "Product",
+        "Store",
+        "Purchase date",
+        "Price",
+        "Warranty months",
+        "Warranty end",
+      ];
+    
+      const rows = purchases.map((purchase) => [
+        purchase.product,
+        purchase.store,
+        purchase.date,
+        purchase.price,
+        purchase.warrantyMonths,
+        purchase.warrantyEnd,
+      ]);
+    
+      const csv = [headers, ...rows]
+        .map((row) =>
+          row
+            .map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`)
+            .join(",")
+        )
+        .join("\r\n");
+    
+      const url = URL.createObjectURL(
+        new Blob([csv], { type: "text/csv;charset=utf-8;" })
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "warranty-purchases.csv";
+      link.click();
+    
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
 
   return (
     <main>
@@ -218,6 +255,9 @@ if (receipt instanceof File && receipt.size > 0) {
           placeholder="Product or store"
         />
       </label>
+      <button type="button" onClick={exportPurchases}>
+  Export purchases as CSV
+</button>
 
       <h2>Your purchases ({purchases.length})</h2>
 
