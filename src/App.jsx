@@ -212,11 +212,14 @@ if (receipt instanceof File && receipt.size > 0) {
       <form key={editingPurchase?.id ?? "new"} onSubmit={handleSubmit}>
         <label>
           Product name
-          <input name="product" defaultValue={editingPurchase?.product ?? ""} required />
-<input name="store" defaultValue={editingPurchase?.store ?? ""} required />
-<input name="date" type="date" defaultValue={editingPurchase?.date ?? ""} required />
-<input name="warrantyMonths" type="number" min="1" step="1" defaultValue={editingPurchase?.warrantyMonths ?? ""} required />
-<input name="price" type="number" min="0" step="0.01" defaultValue={editingPurchase?.price ?? ""} required />
+          <input
+    name="product"
+    defaultValue={editingPurchase?.product ?? ""}
+    required
+  />
+
+         
+
         </label>
 
         <label>
