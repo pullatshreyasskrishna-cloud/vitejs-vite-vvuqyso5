@@ -36,41 +36,64 @@ function getWarrantyStatus(warrantyEnd) {
 
 function App() {
   const [searchText, setSearchText] = useState("");
-  const [purchases, setPurchases] = useState(() => {
-    try {
-      const saved = localStorage.getItem("warrantyPurchases");
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [purchases, setPurchases] = useState([]);
 
   useEffect(() => {
-    localStorage.setItem("warrantyPurchases", JSON.stringify(purchases));
-  }, [purchases]);
+    async function loadPurchases() {
+      try {
+        const response = await fetch("/api/purchases");
+  
+        if (!response.ok) {
+          throw new Error("Could not load purchases.");
+        }
+  
+        const savedPurchases = await response.json();
+        setPurchases(savedPurchases);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+  
+    loadPurchases();
+  }, []);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+  
     const form = event.currentTarget;
     const formData = new FormData(form);
-
-    const date = formData.get("date");
-    const warrantyMonths = Number(formData.get("warrantyMonths"));
-
+  
     const newPurchase = {
-      id: Date.now(),
-      product: formData.get("product").trim(),
-      store: formData.get("store").trim(),
-      date,
-      warrantyMonths,
-      warrantyEnd: calculateWarrantyEnd(date, warrantyMonths),
+      product: formData.get("product"),
+      store: formData.get("store"),
+      date: formData.get("date"),
       price: formData.get("price"),
+      warrantyMonths: formData.get("warrantyMonths"),
+      warrantyEnd: calculateWarrantyEnd(
+        formData.get("date"),
+        formData.get("warrantyMonths")
+      ),
     };
-
-    setPurchases((current) => [...current, newPurchase]);
-    form.reset();
+  
+    try {
+      const response = await fetch("/api/purchases", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newPurchase),
+      });
+  
+      if (!response.ok) {
+        throw new Error("The server could not save the purchase.");
+      }
+  
+      const savedPurchase = await response.json();
+      setPurchases((current) => [...current, savedPurchase]);
+      form.reset();
+    } catch (error) {
+      console.error(error);
+      alert("Could not save the purchase. Please try again.");
+    }
   }
-
   function handleDelete(id) {
     setPurchases((current) => current.filter((item) => item.id !== id));
   }
@@ -153,9 +176,29 @@ function App() {
               {" — "}ends {purchase.warrantyEnd}
               {" — "}
               {getWarrantyStatus(purchase.warrantyEnd)}{" "}
-              <button type="button" onClick={() => handleDelete(purchase.id)}>
-                Delete
-              </button>
+              <button
+  type="button"
+  onClick={async () => {
+    try {
+      const response = await fetch(`/api/purchases/${purchase.id}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        throw new Error("Could not delete purchase.");
+      }
+
+      setPurchases((current) =>
+        current.filter((item) => item.id !== purchase.id)
+      );
+    } catch (error) {
+      console.error(error);
+      alert("Could not delete purchase. Please try again.");
+    }
+  }}
+>
+  Delete
+</button>
             </li>
           ))}
         </ul>
