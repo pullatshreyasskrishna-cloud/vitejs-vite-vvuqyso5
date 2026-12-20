@@ -129,6 +129,14 @@ function App() {
     <main>
       <h1>Warranty Tracker</h1>
       <p>Keep your receipts and warranty dates in one place.</p>
+      <p>
+  Expiring within 30 days:{" "}
+  {
+    purchases.filter((purchase) =>
+      getWarrantyStatus(purchase.warrantyEnd).startsWith("Expires")
+    ).length
+  }
+</p>
 
       <h2>Add a purchase</h2>
 
