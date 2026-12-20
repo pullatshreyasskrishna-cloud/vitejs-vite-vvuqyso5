@@ -37,7 +37,7 @@ function getWarrantyStatus(warrantyEnd) {
 function App() {
   const [searchText, setSearchText] = useState("");
   const [purchases, setPurchases] = useState([]);
-
+  const [editingPurchase, setEditingPurchase] = useState(null);
   useEffect(() => {
     async function loadPurchases() {
       try {
@@ -75,19 +75,36 @@ function App() {
       ),
     };
   
+    const isEditing = editingPurchase !== null;
+    const url = isEditing
+      ? `/api/purchases/${editingPurchase.id}`
+      : "/api/purchases";
+    const method = isEditing ? "PUT" : "POST";
+  
     try {
-      const response = await fetch("/api/purchases", {
-        method: "POST",
+      const response = await fetch(url, {
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newPurchase),
       });
   
       if (!response.ok) {
-        throw new Error("The server could not save the purchase.");
+        throw new Error("Could not save purchase.");
       }
   
       const savedPurchase = await response.json();
-      setPurchases((current) => [...current, savedPurchase]);
+  
+      if (isEditing) {
+        setPurchases((current) =>
+          current.map((item) =>
+            item.id === savedPurchase.id ? savedPurchase : item
+          )
+        );
+      } else {
+        setPurchases((current) => [...current, savedPurchase]);
+      }
+  
+      setEditingPurchase(null);
       form.reset();
     } catch (error) {
       console.error(error);
@@ -115,10 +132,14 @@ function App() {
 
       <h2>Add a purchase</h2>
 
-      <form onSubmit={handleSubmit}>
+      <form key={editingPurchase?.id ?? "new"} onSubmit={handleSubmit}>
         <label>
           Product name
-          <input name="product" required />
+          <input name="product" defaultValue={editingPurchase?.product ?? ""} required />
+<input name="store" defaultValue={editingPurchase?.store ?? ""} required />
+<input name="date" type="date" defaultValue={editingPurchase?.date ?? ""} required />
+<input name="warrantyMonths" type="number" min="1" step="1" defaultValue={editingPurchase?.warrantyMonths ?? ""} required />
+<input name="price" type="number" min="0" step="0.01" defaultValue={editingPurchase?.price ?? ""} required />
         </label>
 
         <label>
@@ -147,7 +168,9 @@ function App() {
           <input name="price" type="number" min="0" step="0.01" required />
         </label>
 
-        <button type="submit">Add purchase</button>
+        <button type="submit">
+  {editingPurchase ? "Save changes" : "Add purchase"}
+</button>
       </form>
 
       <label>
@@ -176,6 +199,9 @@ function App() {
               {" — "}ends {purchase.warrantyEnd}
               {" — "}
               {getWarrantyStatus(purchase.warrantyEnd)}{" "}
+              <button type="button" onClick={() => setEditingPurchase(purchase)}>
+  Edit
+</button>
               <button
   type="button"
   onClick={async () => {
