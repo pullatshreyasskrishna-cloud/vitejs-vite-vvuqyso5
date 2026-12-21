@@ -34,7 +34,18 @@ function getWarrantyStatus(warrantyEnd) {
   return "Active";
 }
 
-function App() {
+function tone(end) {
+  const status = getWarrantyStatus(end);
+  return status === "Expired" ? "expired" : status === "Active" ? "active" : "soon";
+}
+
+function timeLeft({ date, warrantyEnd }) {
+  const total = new Date(warrantyEnd) - new Date(date);
+  const left = new Date(warrantyEnd) - Date.now();
+  return Math.max(0, Math.min(100, (left / total) * 100)) || 0;
+}
+
+function Tracker({ username, onLogout }) {
   const [searchText, setSearchText] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [purchases, setPurchases] = useState([]);
@@ -196,9 +207,11 @@ if (receipt instanceof File && receipt.size > 0) {
 
   return (
     <main>
-      <h1>Warranty Tracker</h1>
-      <p>Keep your receipts and warranty dates in one place.</p>
-      <p>
+      <header>
+        <h1>Warranty Tracker</h1>
+        <span>{username} <button type="button" className="quiet" onClick={onLogout}>Log out</button></span>
+      </header>
+      <p className="summary">
   Expiring within 30 days:{" "}
   {
     purchases.filter((purchase) =>
@@ -209,7 +222,7 @@ if (receipt instanceof File && receipt.size > 0) {
 
       <h2>Add a purchase</h2>
 
-      <form key={editingPurchase?.id ?? "new"} onSubmit={handleSubmit}>
+      <form className="card" key={editingPurchase?.id ?? "new"} onSubmit={handleSubmit}>
         <label>
           Product name
           <input
@@ -281,6 +294,7 @@ if (receipt instanceof File && receipt.size > 0) {
 )}
       </form>
 
+      <div className="toolbar">
       <label>
         Search purchases
         <input
@@ -305,6 +319,7 @@ if (receipt instanceof File && receipt.size > 0) {
       <button type="button" onClick={exportPurchases}>
   Export purchases as CSV
 </button>
+      </div>
 
       <h2>Your purchases ({purchases.length})</h2>
 
@@ -315,13 +330,14 @@ if (receipt instanceof File && receipt.size > 0) {
       ) : (
         <ul>
           {filteredPurchases.map((purchase) => (
-            <li key={purchase.id}>
-              <strong>{purchase.product}</strong> from {purchase.store}
-              {" — "}purchased {purchase.date} for ₹{purchase.price}
-              {" — "}warranty: {purchase.warrantyMonths} months
-              {" — "}ends {purchase.warrantyEnd}
-              {" — "}
-              {getWarrantyStatus(purchase.warrantyEnd)}{" "}
+            <li key={purchase.id} className={`card ${tone(purchase.warrantyEnd)}`}>
+              <div className="row">
+                <strong>{purchase.product}</strong>
+                <span className="status">{getWarrantyStatus(purchase.warrantyEnd)}</span>
+              </div>
+              <p>{purchase.store}, ₹{purchase.price}, bought {purchase.date}</p>
+              <progress max="100" value={timeLeft(purchase)} aria-label="Warranty time left" />
+              <p>{purchase.warrantyMonths} months, ends {purchase.warrantyEnd}</p>
               <button type="button" onClick={() => setEditingPurchase(purchase)}>
   Edit
 </button>
@@ -361,6 +377,62 @@ if (receipt instanceof File && receipt.size > 0) {
           ))}
         </ul>
       )}
+    </main>
+  );
+}
+
+function App() {
+  const [user, setUser] = useState(undefined);
+  const [isNew, setIsNew] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(setUser)
+      .catch(() => setUser(null));
+  }, []);
+
+  async function handleAuth(event) {
+    event.preventDefault();
+    setError("");
+    const body = JSON.stringify(Object.fromEntries(new FormData(event.currentTarget)));
+    try {
+      const res = await fetch(isNew ? "/api/register" : "/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+      });
+      const data = await res.json();
+      if (!res.ok) return setError(data.message);
+      setUser(data);
+    } catch {
+      setError("Could not reach the server. Try again.");
+    }
+  }
+
+  async function logout() {
+    const res = await fetch("/api/logout", { method: "POST" });
+    if (res.ok) setUser(null);
+  }
+
+  if (user === undefined) return <main className="auth"><p>Loading…</p></main>;
+  if (user) return <Tracker username={user.username} onLogout={logout} />;
+
+  return (
+    <main className="auth">
+      <h1>Warranty Tracker</h1>
+      <p>Keep your receipts and warranty dates in one place.</p>
+      <form className="card" onSubmit={handleAuth}>
+        <label>Username<input name="username" autoComplete="username" required /></label>
+        <label>Password<input name="password" type="password" minLength="8"
+          autoComplete={isNew ? "new-password" : "current-password"} required /></label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button type="submit">{isNew ? "Create account" : "Log in"}</button>
+        <button type="button" className="quiet" onClick={() => { setIsNew(!isNew); setError(""); }}>
+          {isNew ? "I already have an account" : "Create a new account"}
+        </button>
+      </form>
     </main>
   );
 }
