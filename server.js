@@ -1,136 +1,92 @@
 import express from "express";
 import multer from "multer";
+import pg from "pg";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-const uploadDir = fileURLToPath(new URL("./uploads/", import.meta.url));
-await mkdir(uploadDir, { recursive: true });
 
-const allowedTypes = new Map([
-  ["image/jpeg", ".jpg"],
-  ["image/png", ".png"],
-  ["image/webp", ".webp"],
-]);
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+db.on("error", (error) => console.error(error));
 
+await db.query(`
+  CREATE TABLE IF NOT EXISTS purchases (id BIGINT PRIMARY KEY, data JSONB NOT NULL);
+  CREATE TABLE IF NOT EXISTS receipts (name TEXT PRIMARY KEY, mime TEXT NOT NULL, file BYTEA NOT NULL);
+`);
+
+const types = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" };
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: uploadDir,
-    filename: (_req, file, callback) => {
-      callback(null, `${randomUUID()}${allowedTypes.get(file.mimetype)}`);
-    },
-  }),
-  limits: {
-    files: 1,
-    fileSize: 5 * 1024 * 1024,
-  },
-  fileFilter: (_req, file, callback) => {
-    if (!allowedTypes.has(file.mimetype)) {
-      return callback(new Error("Please upload a JPG, PNG, or WEBP image."));
-    }
-    callback(null, true);
-  },
+  storage: multer.memoryStorage(),
+  limits: { files: 1, fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) =>
+    types[file.mimetype] ? cb(null, true) : cb(new Error("Upload a JPG, PNG or WEBP image.")),
 });
+
 const app = express();
-const PORT = Number(process.env.PORT) || 3001;
+app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
 
-app.use(express.json());
-const dataFile = new URL("./purchases.json", import.meta.url);
-let purchases = JSON.parse(await readFile(dataFile, "utf8"));
-
-app.get("/api/purchases", (req, res) => {
-  res.json(purchases);
+// Password protection (any username)
+app.use((req, res, next) => {
+  const encoded = (req.headers.authorization ?? "").split(" ")[1] ?? "";
+  const decoded = Buffer.from(encoded, "base64").toString();
+  const password = decoded.slice(decoded.indexOf(":") + 1);
+  if (!process.env.APP_PASSWORD || password === process.env.APP_PASSWORD) return next();
+  res.set("WWW-Authenticate", "Basic").status(401).send("Password required");
 });
+app.use(express.json());
+
+const fields = ["product", "store", "date", "price", "warrantyMonths", "warrantyEnd"];
+
+app.get("/api/purchases", async (_req, res) => {
+  const { rows } = await db.query("SELECT data FROM purchases ORDER BY id");
+  res.json(rows.map((row) => row.data));
+});
+
 app.post("/api/purchases", async (req, res) => {
   const body = req.body ?? {};
-const requiredFields = [
-  "product",
-  "store",
-  "date",
-  "price",
-  "warrantyMonths",
-  "warrantyEnd",
-];
-
-const missingFields = requiredFields.filter(
-  (field) => body[field] === undefined || body[field] === ""
-);
-
-if (missingFields.length > 0) {
-  return res.status(400).json({
-    message: "Please provide all purchase fields.",
-    missingFields,
-  });
-}
-
-const purchase = { ...body, id: Date.now() };
-  purchases.push(purchase);
-
-  await writeFile(dataFile, JSON.stringify(purchases, null, 2), "utf8");
-
+  if (fields.some((f) => body[f] === undefined || body[f] === "")) {
+    return res.status(400).json({ message: "Please provide all purchase fields." });
+  }
+  const purchase = { ...body, id: Date.now() };
+  await db.query("INSERT INTO purchases VALUES ($1, $2)", [purchase.id, purchase]);
   res.status(201).json(purchase);
 });
+
 app.put("/api/purchases/:id", async (req, res) => {
   const id = Number(req.params.id);
-  const index = purchases.findIndex((purchase) => purchase.id === id);
-
-  if (index === -1) {
-    return res.status(404).json({ message: "Purchase not found" });
-  }
-
-  const updatedPurchase = {
-    ...purchases[index],
-    ...req.body,
-    id,
-  };
-
-  purchases[index] = updatedPurchase;
-  await writeFile(dataFile, JSON.stringify(purchases, null, 2), "utf8");
-
-  res.json(updatedPurchase);
+  const { rows } = await db.query(
+    "UPDATE purchases SET data = data || $2::jsonb WHERE id = $1 RETURNING data",
+    [id, { ...req.body, id }]
+  );
+  if (!rows.length) return res.status(404).json({ message: "Purchase not found" });
+  res.json(rows[0].data);
 });
+
 app.delete("/api/purchases/:id", async (req, res) => {
-  const id = Number(req.params.id);
-  const index = purchases.findIndex((purchase) => purchase.id === id);
-
-  if (index === -1) {
-    return res.status(404).json({ message: "Purchase not found" });
-  }
-
-  const [deletedPurchase] = purchases.splice(index, 1);
-  await writeFile(dataFile, JSON.stringify(purchases, null, 2), "utf8");
-
-  res.json(deletedPurchase);
+  const { rows } = await db.query("DELETE FROM purchases WHERE id = $1 RETURNING data", [
+    Number(req.params.id),
+  ]);
+  if (!rows.length) return res.status(404).json({ message: "Purchase not found" });
+  await db.query("DELETE FROM receipts WHERE name = $1", [rows[0].data.receiptFile]);
+  res.json(rows[0].data);
 });
-app.get("/api/health", (req, res) => {
-  res.json({
-    status: "ok",
-    message: "Warranty Tracker API is running",
-  });
-});
-app.post("/api/receipts", upload.single("receipt"), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: "Choose a receipt image." });
-  }
 
-  res.status(201).json({
-    message: "Receipt uploaded",
-    fileName: req.file.filename,
-  });
+app.post("/api/receipts", upload.single("receipt"), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "Choose a receipt image." });
+  const fileName = randomUUID() + types[req.file.mimetype];
+  await db.query("INSERT INTO receipts VALUES ($1, $2, $3)", [
+    fileName, req.file.mimetype, req.file.buffer,
+  ]);
+  res.status(201).json({ message: "Receipt uploaded", fileName });
 });
-app.get("/api/receipts/:fileName", (req, res) => {
-  const fileName = req.params.fileName;
 
-  if (!/^[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(fileName)) {
-    return res.status(400).json({ error: "Invalid receipt file name." });
-  }
-
-  res.sendFile(fileName, { root: uploadDir }, (error) => {
-    if (error && !res.headersSent) {
-      res.status(404).json({ error: "Receipt not found." });
-    }
-  });
+app.get("/api/receipts/:fileName", async (req, res) => {
+  const { rows } = await db.query("SELECT mime, file FROM receipts WHERE name = $1", [
+    req.params.fileName,
+  ]);
+  if (!rows.length) return res.status(404).json({ error: "Receipt not found." });
+  res.type(rows[0].mime).send(rows[0].file);
 });
+
 app.use(express.static(fileURLToPath(new URL("./dist/", import.meta.url))));
-app.listen(PORT, () => {
-  console.log(`API server listening on port ${PORT}`);
-});
+
+const PORT = Number(process.env.PORT) || 3001;
+app.listen(PORT, () => console.log(`Server listening on port ${PORT}`));
