@@ -261,9 +261,7 @@ if (receipt instanceof File && receipt.size > 0) {
   />
 </label>
 
-        <button type="submit">
-  {editingPurchase ? "Save changes" : "Add purchase"}
-</button>
+       
 <label>
   Receipt photo (optional)
   <input
@@ -271,7 +269,16 @@ if (receipt instanceof File && receipt.size > 0) {
     name="receipt"
     accept="image/jpeg,image/png,image/webp"
   />
-</label>
+  </label>
+
+<button type="submit">
+  {editingPurchase ? "Save changes" : "Add purchase"}
+</button>
+{editingPurchase && (
+  <button type="button" onClick={() => setEditingPurchase(null)}>
+    Cancel edit
+  </button>
+)}
       </form>
 
       <label>

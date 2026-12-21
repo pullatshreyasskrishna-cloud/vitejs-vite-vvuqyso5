@@ -31,7 +31,7 @@ const upload = multer({
   },
 });
 const app = express();
-const PORT = 3001;
+const PORT = Number(process.env.PORT) || 3001;
 
 app.use(express.json());
 const dataFile = new URL("./purchases.json", import.meta.url);
@@ -130,6 +130,7 @@ app.get("/api/receipts/:fileName", (req, res) => {
     }
   });
 });
+app.use(express.static(fileURLToPath(new URL("./dist/", import.meta.url))));
 app.listen(PORT, () => {
   console.log(`API server listening on port ${PORT}`);
 });
