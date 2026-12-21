@@ -223,30 +223,43 @@ if (receipt instanceof File && receipt.size > 0) {
         </label>
 
         <label>
-          Store
-          <input name="store" required />
-        </label>
+  Store
+  <input name="store" defaultValue={editingPurchase?.store ?? ""} required />
+</label>
 
-        <label>
-          Purchase date
-          <input name="date" type="date" required />
-        </label>
+<label>
+  Purchase date
+  <input
+    name="date"
+    type="date"
+    defaultValue={editingPurchase?.date ?? ""}
+    required
+  />
+</label>
 
-        <label>
-          Warranty length (months)
-          <input
-            name="warrantyMonths"
-            type="number"
-            min="1"
-            step="1"
-            required
-          />
-        </label>
+<label>
+  Warranty length (months)
+  <input
+    name="warrantyMonths"
+    type="number"
+    min="1"
+    step="1"
+    defaultValue={editingPurchase?.warrantyMonths ?? ""}
+    required
+  />
+</label>
 
-        <label>
-          Price
-          <input name="price" type="number" min="0" step="0.01" required />
-        </label>
+<label>
+  Price
+  <input
+    name="price"
+    type="number"
+    min="0"
+    step="0.01"
+    defaultValue={editingPurchase?.price ?? ""}
+    required
+  />
+</label>
 
         <button type="submit">
   {editingPurchase ? "Save changes" : "Add purchase"}
