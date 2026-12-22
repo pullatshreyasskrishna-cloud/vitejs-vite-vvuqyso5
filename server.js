@@ -1,6 +1,7 @@
 import express from "express";
 import multer from "multer";
 import pg from "pg";
+import * as webpush from "web-push";
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -87,6 +88,40 @@ app.post("/api/logout", async (req, res) => {
   res.clearCookie("session", cookie(req)).json({ message: "Logged out" });
 });
 
+// Daily reminder job (called by a scheduler, so it sits above the login check)
+const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CRON_SECRET } = process.env;
+const pushReady = Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY);
+if (pushReady) webpush.setVapidDetails("https://vitejs-vite-vvuqyso5.onrender.com", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+
+await db.query(`
+  CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, data JSONB NOT NULL);
+  CREATE TABLE IF NOT EXISTS reminders_sent (key TEXT PRIMARY KEY);
+`);
+
+app.post("/api/send-reminders", async (req, res) => {
+  if (!pushReady || !CRON_SECRET || req.get("x-cron-secret") !== CRON_SECRET) return res.sendStatus(403);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const { rows } = await db.query("SELECT p.data, s.endpoint, s.data AS sub FROM purchases p JOIN push_subs s USING (user_id)");
+  const done = new Set((await db.query("SELECT key FROM reminders_sent")).rows.map((r) => r.key));
+  const delivered = new Set();
+  for (const { data, endpoint, sub } of rows) {
+    const days = Math.round((Date.parse(data.warrantyEnd) - Date.parse(today)) / 86400000);
+    if (!(days >= 0 && days <= 30)) continue;
+    const key = `${data.id}:${data.warrantyEnd}:${days <= 7 ? 7 : 30}`;
+    if (done.has(key)) continue;
+    const body = `${data.product} warranty ${days === 0 ? "expires today" : `expires in ${days} day(s)`}`;
+    try {
+      await webpush.sendNotification(sub, JSON.stringify({ title: "Warranty Tracker", body }));
+      delivered.add(key);
+    } catch (error) {
+      if ([404, 410].includes(error.statusCode)) await db.query("DELETE FROM push_subs WHERE endpoint = $1", [endpoint]);
+      else console.error(error);
+    }
+  }
+  for (const key of delivered) await db.query("INSERT INTO reminders_sent VALUES ($1) ON CONFLICT DO NOTHING", [key]);
+  res.json({ sent: delivered.size });
+});
+
 // Everything under /api below this line needs a login
 app.use("/api", async (req, res, next) => {
   const token = readToken(req);
@@ -102,6 +137,17 @@ app.use("/api", async (req, res, next) => {
 });
 
 app.get("/api/me", (req, res) => res.json({ username: req.user.username }));
+
+app.get("/api/push-key", (_req, res) => res.json({ key: VAPID_PUBLIC_KEY ?? null }));
+
+app.post("/api/subscribe", async (req, res) => {
+  if (!String(req.body?.endpoint).startsWith("https://")) return res.status(400).json({ message: "Bad subscription" });
+  await db.query(
+    "INSERT INTO push_subs VALUES ($1, $2, $3) ON CONFLICT (endpoint) DO UPDATE SET user_id = $2, data = $3",
+    [req.body.endpoint, req.user.id, req.body]
+  );
+  res.sendStatus(201);
+});
 
 const fields = ["product", "store", "date", "price", "warrantyMonths", "warrantyEnd"];
 

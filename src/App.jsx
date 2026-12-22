@@ -45,6 +45,28 @@ function timeLeft({ date, warrantyEnd }) {
   return Math.max(0, Math.min(100, (left / total) * 100)) || 0;
 }
 
+async function enableReminders() {
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return alert("This browser does not support reminders.");
+    if ((await Notification.requestPermission()) !== "granted") return alert("Notifications are blocked.");
+    const { key } = await (await fetch("/api/push-key")).json();
+    if (!key) return alert("Reminders are not set up on the server yet.");
+    await navigator.serviceWorker.register("/sw.js");
+    const worker = await navigator.serviceWorker.ready;
+    const sub = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const res = await fetch("/api/subscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sub),
+    });
+    if (!res.ok) throw new Error("Subscribe failed");
+    alert("Reminders are on for this device.");
+  } catch (error) {
+    console.error(error);
+    alert("Could not turn on reminders.");
+  }
+}
+
 function Tracker({ username, onLogout }) {
   const [searchText, setSearchText] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -209,7 +231,7 @@ if (receipt instanceof File && receipt.size > 0) {
     <main>
       <header>
         <h1>Warranty Tracker</h1>
-        <span>{username} <button type="button" className="quiet" onClick={onLogout}>Log out</button></span>
+        <span>{username} <button type="button" className="quiet" onClick={enableReminders}>Enable reminders</button> <button type="button" className="quiet" onClick={onLogout}>Log out</button></span>
       </header>
       <p className="summary">
   Expiring within 30 days:{" "}
@@ -412,6 +434,9 @@ function App() {
   }
 
   async function logout() {
+    // Stop this device getting the old user's reminders
+    const worker = await navigator.serviceWorker?.getRegistration();
+    await (await worker?.pushManager?.getSubscription())?.unsubscribe();
     const res = await fetch("/api/logout", { method: "POST" });
     if (res.ok) setUser(null);
   }
