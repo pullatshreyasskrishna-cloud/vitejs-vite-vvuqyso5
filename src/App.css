@@ -58,3 +58,17 @@ progress::-moz-progress-bar { background: var(--tone); }
 @keyframes pulse { 50% { scale: 1.07; } }
 @keyframes fill { from { width: 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+:root {
+    --paper: #f2f3f7;
+    --card: #ffffff;
+    --ink: #1f2a44;
+    --stamp: #b83a4b;
+    --brass: #b7832f;
+    --green: #23795a;
+  }
+  body { background: var(--paper) radial-gradient(#1f2a4412 1px, transparent 1px) 0 0 / 16px 16px; }
+  input, select { border-bottom-color: #1f2a4440; }
+  input:focus, select:focus { background: #b7832f14; border-color: var(--brass); }
+  progress, progress::-webkit-progress-bar { background: #1f2a441a; }
+  .card { box-shadow: 5px 5px 0 #1f2a4426; }
+  .summary { color: var(--ink); }
