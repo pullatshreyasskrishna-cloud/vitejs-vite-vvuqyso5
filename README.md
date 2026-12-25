@@ -1,46 +1,60 @@
 # Warranty Tracker
 
-A full-stack app for organizing purchases, receipt images, and warranty deadlines.
+A full-stack web app that keeps your receipts and warranty dates in one place and reminds you before a warranty expires.
+
+**Live demo:** https://vitejs-vite-vvuqyso5.onrender.com
 
 ## Features
 
-- Add, edit, search, and delete purchases
-- Calculate warranty end dates and show warranty status
-- Upload JPG, PNG, or WEBP receipt images up to 5 MB
-- Export purchase details as a CSV file
-- Store purchase records in a JSON file
+- User registration and login
+- Add, edit, and delete purchases
+- Automatic warranty end date and status calculation
+- Dashboard with Active, Expiring Soon, and Expired filters
+- Search by product or store
+- Receipt image uploads (JPG, PNG, WEBP up to 5 MB)
+- Push notification reminders for expiring warranties
+- CSV export
+- Responsive design for desktop and mobile
 
-## Built with
+## Tech Stack
 
-- React and Vite
-- Node.js and Express
-- Multer for receipt uploads
+| Layer | Technology |
+|---|---|
+| Frontend | React, Vite |
+| Backend | Node.js, Express |
+| Database | PostgreSQL (Neon) |
+| Uploads | Multer |
+| Notifications | Web Push, Service Workers |
+| Hosting | Render |
 
-## Run the project
-
-Install the packages:
+## Run Locally
 
 ```bash
+git clone https://github.com/pullatshreyasskrishna-cloud/vitejs-vite-vvuqyso5.git
+cd vitejs-vite-vvuqyso5
 npm install
 ```
 
-Start the API in one terminal:
+Set these environment variables:
+
+```
+DATABASE_URL=your_postgres_connection_string
+VAPID_PUBLIC_KEY=your_public_key
+VAPID_PRIVATE_KEY=your_private_key
+```
+
+Start the API:
 
 ```bash
 node server.js
 ```
 
-Start the React app in a second terminal:
+Start the frontend in a second terminal:
 
 ```bash
 npm run dev
 ```
 
-## API routes
+## Author
 
-- `GET /api/purchases` — list purchases
-- `POST /api/purchases` — add a purchase
-- `PUT /api/purchases/:id` — update a purchase
-- `DELETE /api/purchases/:id` — delete a purchase
-- `POST /api/receipts` — upload a receipt image
-- `GET /api/receipts/:fileName` — open an uploaded receipt
+Shreyass
